@@ -1,0 +1,133 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Kai Co-Pilot</title>
+    <style>
+        :root { --bg-color: #1a1a1a; --text-color: #e0e0e0; --primary-color: #007bff; --secondary-color: #333; --border-color: #444; --warning-color: #f0ad4e; --success-color: #28a745; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg-color); color: var(--text-color); width: 380px; margin: 0; padding: 16px; box-sizing: border-box;}
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        h1 { font-size: 18px; margin: 0; }
+        .tabs button { background: none; border: none; color: #888; cursor: pointer; padding: 8px; font-size: 14px; }
+        .tabs button.active { color: var(--primary-color); border-bottom: 2px solid var(--primary-color); }
+        .view { display: none; } /* Hide all views by default */
+        .view.active { display: block; } /* Show only the active view */
+        label { display: block; margin-bottom: 6px; font-size: 14px; }
+        select, textarea, input[type="text"] { width: 100%; padding: 10px; margin-bottom: 12px; border-radius: 6px; border: 1px solid var(--border-color); background-color: var(--secondary-color); color: var(--text-color); box-sizing: border-box; font-size: 14px; }
+        textarea { resize: vertical; min-height: 100px; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 6px; background-color: var(--primary-color); color: white; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button:disabled { background-color: #555; cursor: not-allowed; }
+        button.secondary { background-color: var(--secondary-color); }
+        button.warning { background-color: var(--warning-color); margin-top: 8px; }
+        #status-message { font-size: 13px; color: #aaa; min-height: 20px; text-align: center; }
+        .negotiation-header { display: flex; align-items: center; gap: 8px; }
+        #new-neg-button { width: auto; padding: 4px 8px; font-size: 14px; }
+        #new-neg-form { display: none; margin-top: 10px; border-top: 1px solid #444; padding-top: 10px; }
+        .advice-box { background-color: rgba(240, 173, 78, 0.1); border: 1px solid var(--warning-color); color: #f0ad4e; padding: 10px; border-radius: 6px; margin-top: 8px; font-size: 14px; }
+        .success-box { background-color: rgba(40, 167, 69, 0.1); border: 1px solid var(--success-color); color: #28a745; padding: 10px; border-radius: 6px; margin-top: 8px; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <!-- VIEW 1: Logged Out State -->
+    <div id="auth-view" class="view" style="text-align: center;">
+        <h1>Welcome to Kai</h1>
+        <p>Please log in to start using your AI Co-Pilot.</p>
+        <button id="login-button">1. Open Login Page</button>
+        <button id="show-token-entry-button" class="secondary" style="margin-top: 10px;">2. I Have a Token</button>
+    </div>
+
+    <!-- VIEW 2: Token Entry State -->
+    <div id="token-view" class="view" style="text-align: center;">
+        <h1>Verify Your Session</h1>
+        <p>Paste the Access Token from the login page below.</p>
+        <textarea id="token-input" style="height: 80px; resize: none;" placeholder="Paste your token here..."></textarea>
+        <button id="verify-token-button">Complete Login</button>
+        <button id="back-to-auth-button" class="secondary" style="margin-top: 10px;">&larr; Back</button>
+    </div>
+    
+    <!-- VIEW 3: Main Application (Initially hidden) -->
+    <div id="main-app-view" class="view">
+        <div class="header">
+            <h1>Kai Co-Pilot</h1>
+            <div class="tabs">
+                <button id="tab-chat" class="active">Chat</button>
+                <button id="tab-import">Import</button>
+                <button id="tab-settings">Settings</button>
+            </div>
+        </div>
+        <div id="status-message">Initializing...</div>
+        
+        <div id="view-chat" class="view active">
+            <div class="negotiation-header">
+                <label for="negotiation-select" style="flex-grow: 1; margin-bottom: 0;">Current Negotiation:</label>
+                <button id="new-neg-button" class="secondary">+ New</button>
+            </div>
+            <select id="negotiation-select"></select>
+            <div id="new-neg-form">
+                <label for="new-neg-name">New Negotiation Name:</label>
+                <input type="text" id="new-neg-name" placeholder="e.g., fiverr-client-xyz">
+                <button id="create-neg-button">Create</button>
+            </div>
+            
+            <div id="kai-output-container">
+                <label id="kai-reply-label" for="kai-reply-output" style="display: none; margin-top: 16px;">Kai's Suggested Reply:</label>
+                <textarea id="kai-reply-output" readonly placeholder="Kai's response will appear here..." style="display:none;"></textarea>
+                <button id="copy-button" class="secondary" style="display: none;">Copy Reply</button>
+                <div id="kai-strategy-briefing" style="display: none; margin-top: 15px; display: flex; flex-direction: column; gap: 12px;">
+                    <div class="advice-box" style="margin-top: 0;">
+                        <strong style="font-size: 14px; color: #f0ad4e;">Rationale (Why you should send this):</strong>
+                        <p id="kai-rationale" style="margin: 5px 0 0 0; font-size: 13px; color: var(--text-color);"></p>
+                    </div>
+                    <div class="success-box" style="border-color: #007bff; color: #007bff; background-color: rgba(0, 123, 255, 0.1);">
+                        <strong style="font-size: 14px; color: #007bff;">Next Step Focus (What to watch for):</strong>
+                        <p id="kai-next-steps" style="margin: 5px 0 0 0; font-size: 13px; color: var(--text-color);"></p>
+                    </div>
+                </div>
+                <div id="kai-deal-closed-view" class="success-box" style="display: none;"></div>
+                <div id="kai-advice-view" class="advice-box" style="display: none;"></div>
+            </div>
+
+            <!-- START: INTEGRATED FEATURE -->
+            <div id="info-request-container" style="display: none; margin-top: 15px;">
+                <div class="advice-box">
+                    <strong id="info-request-question">Kai needs more information to proceed:</strong>
+                    <p style="font-size: 12px; color: #aaa; margin: 4px 0 8px 0;">Your answer will be saved to this negotiation's "Important Information" in Settings.</p>
+                    <textarea id="info-request-input" placeholder="Provide the missing information here..." style="min-height: 60px;"></textarea>
+                    <button id="info-request-submit">Provide Info & Continue</button>
+                </div>
+            </div>
+
+            <div id="standard-chat-input-container">
+                <label for="client-message-input">Client's Message:</label>
+                <textarea id="client-message-input" placeholder="Paste client's message here..."></textarea>
+                <button id="generate-button">Generate Reply</button>
+            </div>
+            <!-- END: INTEGRATED FEATURE -->
+        </div>
+        
+        <div id="view-settings" class="view">
+            <label for="goals-input">Goals:</label>
+            <textarea id="goals-input"></textarea>
+            <label for="tone-input">Tone:</label>
+            <textarea id="tone-input"></textarea>
+            <label for="info-input">Important Information & Rules:</label>
+            <textarea id="info-input" style="min-height: 150px;"></textarea>
+            <button id="save-settings-button">Save Settings</button>
+        </div>
+
+        <div id="view-import" class="view">
+            <h2>Import Ongoing Negotiation</h2>
+            <p style="font-size: 13px; color: #aaa;">Get Kai up to speed on a conversation that has already started.</p>
+            
+            <label for="import-negotiation-select">1. Select Negotiation to Import Into:</label>
+            <select id="import-negotiation-select"></select>
+
+            <label for="import-textarea">2. Paste Full Chat History:</label>
+            <textarea id="import-textarea" style="min-height: 200px;" placeholder="Paste your entire chat history here. Start each message on a new line with 'Client:' or 'You:'..."></textarea>
+            
+            <button id="import-button">Import & Get Next Move</button>
+        </div>
+    </div>
+    <script src="sidepanel.js"></script>
+</body>
+</html>
